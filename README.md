@@ -123,54 +123,20 @@ npm run dev    # Starts Vite UI on http://localhost:5173
 
 ---
 
-## 🌐 $0 Zero-Cost Production Deployment Guide
+## ⚙️ Environment Configuration
 
-Deploy PayGuard live on the internet with 100% free tiers across industry-standard platforms:
+PayGuard uses environment variables to configure database connectivity and client routing across local and production environments:
 
-```text
-  ┌──────────────────────┐        ┌──────────────────────┐        ┌──────────────────────┐
-  │   Vercel (Free)      │ ───►   │   Render (Free)      │ ───►   │   Neon (Free)        │
-  │   React / Vite UI    │ HTTPS  │   Node / Express API │ SSL    │   Serverless Postgres│
-  └──────────────────────┘        └──────────────────────┘        └──────────────────────┘
-```
+### Backend (`backend/.env`)
+| Variable | Description | Default |
+|---|---|---|
+| `DATABASE_URL` | PostgreSQL connection string (supports SSL parameters for managed databases) | `postgresql://postgres:postgres@localhost:5432/payguard` |
+| `PORT` | HTTP server listener port | `3001` |
 
-### Step 1: Managed PostgreSQL Database (Neon.tech - 100% Free)
-1. Sign up on **[Neon.tech](https://neon.tech)** using GitHub.
-2. Create a project named `payguard`.
-3. Copy the pooled PostgreSQL connection string from your Neon dashboard:
-   ```text
-   postgresql://user:password@ep-sample-pool.neon.tech/payguard?sslmode=require
-   ```
-*(PayGuard automatically initializes the schema and seeds the accounts on first boot).*
-
-### Step 2: Deploy Backend API (Render.com - 100% Free)
-1. Push your repository to GitHub.
-2. Sign in to **[Render.com](https://render.com)** with your GitHub account.
-3. Click **New +** > **Web Service** and connect your `payguard` repository.
-4. Configure the service:
-   - **Name**: `payguard-api`
-   - **Root Directory**: `backend`
-   - **Environment**: `Node`
-   - **Build Command**: `npm install && npm run build`
-   - **Start Command**: `npm start`
-   - **Instance Type**: `Free`
-5. Under **Environment Variables**, add:
-   - `DATABASE_URL` = *(Your Neon PostgreSQL connection string from Step 1)*
-6. Click **Deploy Web Service**. Once deployed, copy your Render URL (e.g. `https://payguard-api.onrender.com`).
-
-### Step 3: Deploy Frontend Dashboard (Vercel - 100% Free)
-1. Sign in to **[Vercel](https://vercel.com)** with your GitHub account.
-2. Click **Add New...** > **Project** and import your `payguard` repository.
-3. Configure the project:
-   - **Framework Preset**: `Vite`
-   - **Root Directory**: click Edit and select `frontend`
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-4. Under **Environment Variables**, add:
-   - `VITE_API_URL` = `https://payguard-api.onrender.com` *(Your Render URL from Step 2)*
-5. Click **Deploy**. Vercel will build and assign you a global HTTPS domain (e.g. `https://payguard.vercel.app`).
-
-Your live full-stack B2B settlement engine is now active with live public URLs ready to share with interviewers!
+### Frontend (`frontend/.env`)
+| Variable | Description | Default |
+|---|---|---|
+| `VITE_API_URL` | Base URL of the backend API service | `""` (proxies to `/api` locally) |
 
 ---
 
