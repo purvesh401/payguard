@@ -280,6 +280,6 @@ Restores seed account balances and clears transactions for interactive demo rese
     - [x] Color-coded double-entry ledger table
 
 - [x] **Phase 5: Documentation & Final Verification**
-  - [x] Create `README.md` with architecture diagrams, curl commands, and 4-commit git workflow
+  - [x] Create `README.md` with architecture diagrams, deployment guide, and API examples
   - [x] Run full typecheck (`npx tsc --noEmit`) and tests (`npm test`) to verify 0 errors
   - [x] Update all checklist items to `[x]`
