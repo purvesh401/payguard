@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { 
   ShieldCheck, AlertTriangle, ArrowDownRight, ArrowUpRight, 
-  RotateCcw, RefreshCw, Send, CheckCircle2, History,
-  Building2, Landmark, Wallet, Percent
+  RotateCcw, RefreshCw, CheckCircle2, History,
+  Building2, Landmark, Wallet, Percent, Download,
+  ChevronDown, ChevronUp, Lock, Database, Info, FileSpreadsheet
 } from 'lucide-react';
 
 interface Account {
@@ -42,6 +43,54 @@ interface Audit {
   is_balanced: boolean;
 }
 
+interface VendorPreset {
+  id: string;
+  name: string;
+  pan: string;
+  gstin: string;
+  category: string;
+  tdsRate: 2 | 10;
+  tdsSection: string;
+  defaultRef: string;
+  defaultAmount: string;
+}
+
+const VENDOR_PRESETS: VendorPreset[] = [
+  {
+    id: 'apex',
+    name: 'Apex Cloud Infrastructure Pvt Ltd',
+    pan: 'AABCA1234F',
+    gstin: '27AABCA1234F1Z5',
+    category: 'Cloud Infrastructure & Managed Compute',
+    tdsRate: 2,
+    tdsSection: 'Sec 194C (Contractor)',
+    defaultRef: 'INV-2026-APEX-104',
+    defaultAmount: '100.03' // Odd prime showcasing penny-remainder precision
+  },
+  {
+    id: 'khaitan',
+    name: 'Khaitan & Co Legal Counsel',
+    pan: 'KHTCO9876K',
+    gstin: '27KHTCO9876K1Z9',
+    category: 'Corporate Legal & Compliance Advisory',
+    tdsRate: 10,
+    tdsSection: 'Sec 194J (Professional / Technical)',
+    defaultRef: 'INV-2026-KHT-882',
+    defaultAmount: '50000.00'
+  },
+  {
+    id: 'custom',
+    name: 'Custom B2B Vendor Invoice',
+    pan: 'CUSTOM9999P',
+    gstin: '27CUSTOM9999P1Z1',
+    category: 'General Corporate Expense',
+    tdsRate: 2,
+    tdsSection: 'Sec 194C (Contractor)',
+    defaultRef: 'INV-2026-GEN-001',
+    defaultAmount: '1250.75'
+  }
+];
+
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 function formatPaiseToINR(paiseStr: string | number): string {
@@ -52,7 +101,7 @@ function formatPaiseToINR(paiseStr: string | number): string {
   const remainder = absNum % 100n;
   const paddedRemainder = remainder.toString().padStart(2, '0');
   
-  // Format with Indian numbering system
+  // Format with standard Indian numbering system
   const formattedRupees = Number(rupees).toLocaleString('en-IN');
   return `${isNegative ? '-' : ''}₹${formattedRupees}.${paddedRemainder}`;
 }
@@ -76,12 +125,28 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [notification, setNotification] = useState<{ type: 'success' | 'warn' | 'error'; message: string } | null>(null);
 
-  // Form State
-  const [billReference, setBillReference] = useState('INV-2026-104');
-  const [grossRupees, setGrossRupees] = useState('100.03');
-  const [tdsRate, setTdsRate] = useState<2 | 10>(2);
+  // Vendor Preset & Form State
+  const [selectedVendorId, setSelectedVendorId] = useState<string>('apex');
+  const [billReference, setBillReference] = useState(VENDOR_PRESETS[0].defaultRef);
+  const [grossRupees, setGrossRupees] = useState(VENDOR_PRESETS[0].defaultAmount);
+  const [tdsRate, setTdsRate] = useState<2 | 10>(VENDOR_PRESETS[0].tdsRate);
+  
+  // Idempotency State
   const [idempotencyKey, setIdempotencyKey] = useState(generateUUID());
   const [lastExecutedKey, setLastExecutedKey] = useState<string | null>(null);
+  const [isSandboxOpen, setIsSandboxOpen] = useState(false);
+
+  const activeVendor = VENDOR_PRESETS.find(v => v.id === selectedVendorId) || VENDOR_PRESETS[0];
+
+  const handleVendorSelect = (vendorId: string) => {
+    setSelectedVendorId(vendorId);
+    const vendor = VENDOR_PRESETS.find(v => v.id === vendorId);
+    if (vendor) {
+      setBillReference(vendor.defaultRef);
+      setGrossRupees(vendor.defaultAmount);
+      setTdsRate(vendor.tdsRate);
+    }
+  };
 
   const fetchDashboard = async () => {
     try {
@@ -103,7 +168,7 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
-  // Compute live breakdown preview
+  // Compute live pre-settlement breakdown preview
   const grossPaisePreview = Math.round(parseFloat(grossRupees || '0') * 100);
   const tdsPaisePreview = Math.floor((grossPaisePreview * tdsRate) / 100);
   const feePaisePreview = Math.floor((grossPaisePreview * 1) / 100);
@@ -134,12 +199,12 @@ export default function App() {
       if (data.idempotentReplay) {
         setNotification({
           type: 'warn',
-          message: `Idempotent Replay: Duplicate request blocked! Replayed settled payout for Bill ${data.payout.bill_reference} without deducting funds.`
+          message: `Idempotent Replay Verified: Duplicate submission intercepted by UNIQUE(idempotency_key). Returned original settled payload for ${data.payout.bill_reference} without secondary reserve deduction.`
         });
       } else {
         setNotification({
           type: 'success',
-          message: `Payout Settled: Bill ${data.payout.bill_reference} processed atomically. 4 ledger rows balanced.`
+          message: `Settlement Disbursed: Bill ${data.payout.bill_reference} atomically settled. 4 balanced ledger entries appended.`
         });
         setLastExecutedKey(keyToUse);
         setIdempotencyKey(generateUUID());
@@ -160,7 +225,7 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || 'Reversal failed');
       setNotification({
         type: 'success',
-        message: `Payout #${id} reversed via Compensating Credit Note. 4 ledger rows balanced.`
+        message: `Compensating Credit Note Issued: Payout #${id} reversed. 4 opposing ledger entries posted without mutating audit history.`
       });
       fetchDashboard();
     } catch (err: any) {
@@ -171,11 +236,11 @@ export default function App() {
   };
 
   const handleResetDemo = async () => {
-    if (!confirm('Reset ledger demo and restore initial ₹5,00,000 reserve?')) return;
+    if (!confirm('Reset sandbox ledger and restore initial ₹5,00,000 corporate reserve?')) return;
     setLoading(true);
     try {
       await fetch(`${API_BASE}/api/reset-demo`, { method: 'POST' });
-      setNotification({ type: 'success', message: 'Demo environment reset successfully.' });
+      setNotification({ type: 'success', message: 'Sandbox environment restored to baseline seed state.' });
       setLastExecutedKey(null);
       setIdempotencyKey(generateUUID());
       fetchDashboard();
@@ -186,101 +251,168 @@ export default function App() {
     }
   };
 
+  const exportLedgerToCSV = () => {
+    if (ledgerEntries.length === 0) return;
+    const headers = ['Entry ID', 'Payout ID', 'Account ID', 'Account Name', 'Type', 'Amount (Paise)', 'Amount (INR)', 'Description', 'Timestamp'];
+    const rows = ledgerEntries.map(e => [
+      e.id,
+      e.payout_id,
+      e.account_id,
+      `"${(e.account_name || `Account #${e.account_id}`).replace(/"/g, '""')}"`,
+      e.entry_type,
+      e.amount_paise,
+      `"${formatPaiseToINR(e.amount_paise).replace('₹', 'INR ')}"`,
+      `"${e.description.replace(/"/g, '""')}"`,
+      `"${e.created_at}"`
+    ]);
+    const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `PayGuard_Ledger_Audit_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8">
+    <div className="min-h-screen bg-slate-950 text-slate-100 p-4 md:p-8 font-sans">
       <div className="max-w-7xl mx-auto space-y-6">
         
-        {/* Header */}
-        <header className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-800 pb-5">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-black text-xl">
-                🛡️
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-                  PayGuard
-                  <span className="text-xs font-mono uppercase bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded">
-                    Fintech Core
-                  </span>
+        {/* Enterprise FinOps Header */}
+        <header className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 border-b border-slate-800 pb-5">
+          <div className="flex items-center gap-3.5">
+            <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-emerald-500/20 to-emerald-700/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-black text-2xl shadow-inner">
+              🛡️
+            </div>
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-xl md:text-2xl font-bold tracking-tight text-white">
+                  PayGuard Treasury Operations Console
                 </h1>
-                <p className="text-xs text-slate-400">
-                  B2B Vendor Payout, TDS Tax-Split & Double-Entry Settlement Engine
-                </p>
+                <span className="text-[10px] font-mono uppercase bg-emerald-950/80 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded font-semibold tracking-wider">
+                  Enterprise FinOps Core
+                </span>
               </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Statutory B2B Vendor Settlement, Indian TDS Withholding & Double-Entry Ledger Engine
+              </p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          
+          <div className="flex items-center gap-2">
             <button
-              onClick={handleResetDemo}
-              disabled={loading}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 font-medium transition"
+              onClick={exportLedgerToCSV}
+              disabled={ledgerEntries.length === 0}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs text-slate-200 font-medium transition shadow-sm disabled:opacity-40"
+              title="Download immutable ledger records as CSV for financial audit"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset Demo
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+              Export Audit Trail (.CSV)
             </button>
             <button
               onClick={fetchDashboard}
               className="p-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 transition"
-              title="Refresh Data"
+              title="Refresh Telemetry"
             >
               <RefreshCw className="w-4 h-4" />
             </button>
           </div>
         </header>
 
-        {/* Live Reconciliation Banner */}
-        <div className={`p-4 rounded-xl border flex flex-col md:flex-row items-start md:items-center justify-between gap-4 transition-all ${
-          audit.is_balanced 
-            ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-300' 
-            : 'bg-rose-950/40 border-rose-500 text-rose-300'
-        }`}>
-          <div className="flex items-center gap-3">
-            {audit.is_balanced ? (
-              <ShieldCheck className="w-6 h-6 text-emerald-400 flex-shrink-0" />
-            ) : (
-              <AlertTriangle className="w-6 h-6 text-rose-400 flex-shrink-0" />
-            )}
-            <div>
-              <div className="font-semibold text-sm flex items-center gap-2">
-                <span>Ledger Integrity: {audit.is_balanced ? 'BALANCED' : 'UNBALANCED DISCREPANCY'}</span>
-                <span className="text-xs font-mono px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-200 border border-emerald-700/50">
-                  Zero-Sum Invariant
-                </span>
+        {/* System Invariant & Ledger Health Ribbon */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* Invariant 1: Double-Entry Zero Sum */}
+          <div className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+            audit.is_balanced 
+              ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-300' 
+              : 'bg-rose-950/40 border-rose-500 text-rose-300'
+          }`}>
+            <div className="flex items-center gap-3">
+              {audit.is_balanced ? (
+                <ShieldCheck className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+              ) : (
+                <AlertTriangle className="w-5 h-5 text-rose-400 flex-shrink-0" />
+              )}
+              <div>
+                <div className="text-xs font-semibold flex items-center gap-1.5">
+                  <span>Ledger Integrity: {audit.is_balanced ? 'BALANCED' : 'UNBALANCED'}</span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-emerald-900/60 text-emerald-200 border border-emerald-700/50">
+                    Σ = 0
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  Net Ledger Sum: <span className="font-mono font-bold text-white">{formatPaiseToINR(audit.net_ledger_sum_paise)}</span> ({audit.total_entries} entries)
+                </p>
               </div>
-              <p className="text-xs opacity-90 mt-0.5">
-                Exact mathematical proof: Net ledger sum = <span className="font-mono font-bold">{audit.net_ledger_sum_paise} paise ({formatPaiseToINR(audit.net_ledger_sum_paise)})</span> across <span className="font-mono font-bold">{audit.total_entries}</span> immutable entries.
-              </p>
             </div>
+            <span title="Mathematical proof that total historical debits match credits exactly">
+              <Info className="w-4 h-4 text-slate-500" />
+            </span>
           </div>
-          <div className="text-xs font-mono px-3 py-1.5 rounded-lg bg-slate-900/80 border border-slate-700 text-slate-300">
-            SUM(amount_paise) === 0
+
+          {/* Invariant 2: Integer Minor Unit Engine */}
+          <div className="p-3.5 rounded-xl border bg-slate-900/80 border-slate-800 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Database className="w-5 h-5 text-blue-400 flex-shrink-0" />
+              <div>
+                <div className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                  <span>Storage Engine: BIGINT Minor Units</span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Integer paise math. Zero IEEE-754 binary floating drift.
+                </p>
+              </div>
+            </div>
+            <span title="Monetary values are stored in whole paise (₹1.00 = 100 paise), preventing IEEE-754 decimal rounding errors">
+              <Info className="w-4 h-4 text-slate-500" />
+            </span>
+          </div>
+
+          {/* Invariant 3: Concurrency Row Lock */}
+          <div className="p-3.5 rounded-xl border bg-slate-900/80 border-slate-800 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Lock className="w-5 h-5 text-purple-400 flex-shrink-0" />
+              <div>
+                <div className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                  <span>Deterministic Pessimistic Locking</span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  `SELECT ... ORDER BY id ASC FOR UPDATE` (No Deadlocks)
+                </p>
+              </div>
+            </div>
+            <span title="Account rows are locked in strictly ascending order before evaluation, completely eliminating circular deadlocks and race conditions">
+              <Info className="w-4 h-4 text-slate-500" />
+            </span>
           </div>
         </div>
 
         {/* Notifications */}
         {notification && (
-          <div className={`p-3.5 rounded-lg border text-xs flex items-center justify-between gap-2 ${
-            notification.type === 'success' ? 'bg-emerald-950/40 border-emerald-500 text-emerald-300' :
-            notification.type === 'warn' ? 'bg-amber-950/40 border-amber-500 text-amber-300' :
-            'bg-rose-950/40 border-rose-500 text-rose-300'
+          <div className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-2 shadow-sm ${
+            notification.type === 'success' ? 'bg-emerald-950/50 border-emerald-500/60 text-emerald-200' :
+            notification.type === 'warn' ? 'bg-amber-950/50 border-amber-500/60 text-amber-200' :
+            'bg-rose-950/50 border-rose-500/60 text-rose-200'
           }`}>
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
               <span>{notification.message}</span>
             </div>
-            <button onClick={() => setNotification(null)} className="text-slate-400 hover:text-white">✕</button>
+            <button onClick={() => setNotification(null)} className="text-slate-400 hover:text-white ml-2">✕</button>
           </div>
         )}
 
-        {/* 4 Account Balance Cards */}
+        {/* Treasury Reserve & Statutory Tax Vault Cards */}
         <section>
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Live Vault Balances (Pessimistic Row Lock Protected)
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <span>Treasury Vaults & Working Capital Pools</span>
             </h2>
-            <span className="text-xs text-slate-500">Integer Paise Storage</span>
+            <span className="text-[11px] text-slate-500 font-mono">Real-time PostgreSQL Settlement State</span>
           </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {accounts.map((acc) => {
               const isReserve = acc.account_type === 'OPERATING_RESERVE';
@@ -289,30 +421,37 @@ export default function App() {
               const isFee = acc.account_type === 'PLATFORM_FEE';
 
               return (
-                <div key={acc.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between hover:border-slate-700 transition">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                        ID: {acc.id}
+                <div key={acc.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col justify-between hover:border-slate-700 transition shadow-sm">
+                  <div>
+                    <div className="flex items-start justify-between">
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">
+                        VAULT #{acc.id}
                       </span>
-                      <h3 className="font-semibold text-sm text-slate-200 mt-1 line-clamp-1">
-                        {acc.name}
-                      </h3>
+                      <div className="p-2 rounded-lg bg-slate-800/80 text-slate-300">
+                        {isReserve && <Building2 className="w-4 h-4 text-blue-400" />}
+                        {isVendor && <Wallet className="w-4 h-4 text-emerald-400" />}
+                        {isTds && <Landmark className="w-4 h-4 text-amber-400" />}
+                        {isFee && <Percent className="w-4 h-4 text-purple-400" />}
+                      </div>
                     </div>
-                    <div className="p-2 rounded-lg bg-slate-800/60 text-slate-300">
-                      {isReserve && <Building2 className="w-4 h-4 text-blue-400" />}
-                      {isVendor && <Wallet className="w-4 h-4 text-emerald-400" />}
-                      {isTds && <Landmark className="w-4 h-4 text-amber-400" />}
-                      {isFee && <Percent className="w-4 h-4 text-purple-400" />}
-                    </div>
+                    <h3 className="font-bold text-sm text-white mt-2 line-clamp-1">
+                      {acc.name}
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {isReserve && 'Corporate Working Capital Pool'}
+                      {isVendor && 'Disbursed Vendor Receivables'}
+                      {isTds && 'Govt Treasury (Sec 194C / 194J Withholding)'}
+                      {isFee && 'PayGuard Revenue (1.00% Margin)'}
+                    </p>
                   </div>
+
                   <div className="mt-4 pt-3 border-t border-slate-800/80">
                     <div className="text-xl font-bold font-mono text-white">
                       {formatPaiseToINR(acc.balance_paise)}
                     </div>
                     <div className="text-[11px] font-mono text-slate-400 flex items-center justify-between mt-1">
                       <span>{Number(acc.balance_paise).toLocaleString()} paise</span>
-                      <span className="text-[10px] uppercase tracking-wider text-slate-500">
+                      <span className="text-[10px] uppercase font-semibold text-slate-500">
                         {acc.account_type.replace('_', ' ')}
                       </span>
                     </div>
@@ -323,34 +462,61 @@ export default function App() {
           </div>
         </section>
 
-        {/* Execution & Chaos Testing Panel */}
-        <section className="bg-slate-900 border border-slate-800 rounded-xl p-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-4">
+        {/* Enterprise B2B Vendor Settlement Form */}
+        <section className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-sm">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800">
             <div>
               <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                <Send className="w-4 h-4 text-emerald-400" />
-                Atomic Payout & Concurrency Chaos Panel
+                <Landmark className="w-4 h-4 text-emerald-400" />
+                Statutory B2B Vendor Settlement Execution
               </h2>
-              <p className="text-xs text-slate-400">
-                Pessimistic row locking (`FOR UPDATE`) + Penny-Remainder allocation + Idempotent replay guarantee.
+              <p className="text-xs text-slate-400 mt-0.5">
+                Atomic 3-way split transaction: Gross Invoice → TDS Statutory Vault + Platform Fee + Vendor Net (Penny-Remainder Protected).
               </p>
             </div>
-            <div className="text-xs font-mono bg-slate-950 border border-slate-800 px-3 py-1.5 rounded-lg flex items-center gap-2 text-slate-400">
-              <span>Active Key:</span>
-              <span className="text-emerald-400 font-bold">{idempotencyKey.slice(0, 13)}...</span>
-              <button 
-                onClick={() => setIdempotencyKey(generateUUID())} 
-                className="text-slate-400 hover:text-white"
-                title="Generate fresh idempotency key"
-              >
-                <RefreshCw className="w-3 h-3" />
-              </button>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-mono text-slate-400 bg-slate-950 border border-slate-800 px-2.5 py-1 rounded-md">
+                Sec 194C (2%) | Sec 194J (10%)
+              </span>
             </div>
           </div>
 
+          {/* Vendor Preset Selector */}
+          <div className="mb-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-1.5">
+              <label className="text-xs font-semibold text-slate-300">
+                Select B2B Vendor Profile (Indian Corporate Entity)
+              </label>
+              <span className="text-[11px] text-emerald-400 font-medium">
+                Category: {activeVendor.category} (GSTIN: {activeVendor.gstin})
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              {VENDOR_PRESETS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => handleVendorSelect(v.id)}
+                  className={`text-left p-3 rounded-lg border text-xs transition ${
+                    selectedVendorId === v.id 
+                      ? 'bg-emerald-950/40 border-emerald-500 text-white shadow-sm' 
+                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="font-semibold line-clamp-1">{v.name}</div>
+                  <div className="text-[11px] text-slate-400 mt-1 flex items-center justify-between">
+                    <span>PAN: <span className="font-mono text-slate-300">{v.pan}</span></span>
+                    <span className="font-mono text-emerald-400 font-medium">{v.tdsSection}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Input Fields */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div>
-              <label className="text-xs text-slate-400 font-medium block mb-1">Bill Reference</label>
+              <label className="text-xs text-slate-400 font-medium block mb-1">Bill Reference ID</label>
               <input
                 type="text"
                 value={billReference}
@@ -358,9 +524,10 @@ export default function App() {
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-emerald-500"
               />
             </div>
+
             <div>
               <label className="text-xs text-slate-400 font-medium block mb-1">
-                Gross Amount (₹) <span className="text-emerald-400 text-[10px]">(Odd Prime Test)</span>
+                Gross Invoice Amount (₹) <span className="text-emerald-400 text-[10px]">(Try odd primes e.g. 100.03)</span>
               </label>
               <input
                 type="number"
@@ -370,71 +537,142 @@ export default function App() {
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-emerald-500"
               />
             </div>
+
             <div>
-              <label className="text-xs text-slate-400 font-medium block mb-1">TDS Tax Section</label>
+              <label className="text-xs text-slate-400 font-medium block mb-1">Statutory TDS Category</label>
               <select
                 value={tdsRate}
                 onChange={(e) => setTdsRate(Number(e.target.value) as 2 | 10)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-emerald-500"
               >
-                <option value={2}>2% — Sec 194C (Contractor)</option>
-                <option value={10}>10% — Sec 194J (Professional)</option>
+                <option value={2}>2% — Sec 194C (Contractor & Cloud Compute)</option>
+                <option value={10}>10% — Sec 194J (Professional & Legal Retainer)</option>
               </select>
             </div>
-            <div className="flex flex-col justify-end gap-2">
+
+            <div className="flex flex-col justify-end">
               <button
                 onClick={() => handleExecutePayout(false)}
                 disabled={loading}
-                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium text-xs py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition shadow-lg shadow-emerald-950"
+                className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold text-xs py-2.5 px-4 rounded-lg flex items-center justify-center gap-2 transition shadow-lg shadow-emerald-950"
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Execute Atomic Payout (New Key)
-              </button>
-              <button
-                onClick={() => handleExecutePayout(true)}
-                disabled={loading || !lastExecutedKey}
-                className="w-full bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/50 disabled:opacity-40 text-amber-300 font-medium text-xs py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition"
-                title={lastExecutedKey ? 'Simulate network retry using the last idempotency key' : 'Execute at least one payout first'}
-              >
-                <History className="w-3.5 h-3.5" />
-                Simulate Duplicate Network Retry
+                <CheckCircle2 className="w-4 h-4" />
+                Approve & Disburse Settlement
               </button>
             </div>
           </div>
 
-          {/* Live Mathematical Split Breakdown */}
+          {/* Live Mathematical 3-Way Split Breakdown */}
           <div className="mt-4 pt-3 border-t border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
-            <div className="p-2.5 rounded bg-slate-950/60 border border-slate-800">
-              <span className="text-slate-400 block text-[10px]">GROSS BILL</span>
-              <span className="text-white font-bold">{formatPaiseToINR(grossPaisePreview)}</span>
+            <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800">
+              <span className="text-slate-400 block text-[10px] font-semibold">1. GROSS INVOICE DEBIT</span>
+              <span className="text-white font-bold text-sm">{formatPaiseToINR(grossPaisePreview)}</span>
               <span className="text-slate-500 block text-[10px]">{grossPaisePreview} paise</span>
             </div>
-            <div className="p-2.5 rounded bg-slate-950/60 border border-slate-800">
-              <span className="text-amber-400 block text-[10px]">TDS TAX ({tdsRate}%)</span>
-              <span className="text-white font-bold">{formatPaiseToINR(tdsPaisePreview)}</span>
+            <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800">
+              <span className="text-amber-400 block text-[10px] font-semibold">2. LESS TDS WITHHELD ({tdsRate}%)</span>
+              <span className="text-white font-bold text-sm">{formatPaiseToINR(tdsPaisePreview)}</span>
               <span className="text-slate-500 block text-[10px]">{tdsPaisePreview} paise</span>
             </div>
-            <div className="p-2.5 rounded bg-slate-950/60 border border-slate-800">
-              <span className="text-purple-400 block text-[10px]">PLATFORM FEE (1%)</span>
-              <span className="text-white font-bold">{formatPaiseToINR(feePaisePreview)}</span>
+            <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800">
+              <span className="text-purple-400 block text-[10px] font-semibold">3. LESS PLATFORM FEE (1.00%)</span>
+              <span className="text-white font-bold text-sm">{formatPaiseToINR(feePaisePreview)}</span>
               <span className="text-slate-500 block text-[10px]">{feePaisePreview} paise</span>
             </div>
-            <div className="p-2.5 rounded bg-slate-950/60 border border-emerald-900/40">
-              <span className="text-emerald-400 block text-[10px]">VENDOR NET (REMAINDER)</span>
-              <span className="text-emerald-300 font-bold">{formatPaiseToINR(vendorNetPaisePreview)}</span>
+            <div className="p-3 rounded-lg bg-slate-950/80 border border-emerald-900/50 bg-emerald-950/10">
+              <span className="text-emerald-400 block text-[10px] font-semibold">4. NET VENDOR CREDIT (REMAINDER)</span>
+              <span className="text-emerald-300 font-bold text-sm">{formatPaiseToINR(vendorNetPaisePreview)}</span>
               <span className="text-slate-500 block text-[10px]">{vendorNetPaisePreview} paise</span>
             </div>
           </div>
+          <div className="mt-2 text-right text-[11px] font-mono text-slate-500">
+            Invariant: (-{grossPaisePreview}) + {vendorNetPaisePreview} + {tdsPaisePreview} + {feePaisePreview} = 0 paise (Zero-Loss Guarantee)
+          </div>
         </section>
 
-        {/* Payouts Table */}
-        <section className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+        {/* Collapsible Gateway Idempotency & Fault-Tolerance Sandbox */}
+        <section className="bg-slate-900/60 border border-slate-800 rounded-xl overflow-hidden transition">
+          <button
+            type="button"
+            onClick={() => setIsSandboxOpen(!isSandboxOpen)}
+            className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-800/40 transition"
+          >
+            <div className="flex items-center gap-2.5">
+              <Lock className="w-4 h-4 text-amber-400" />
+              <div>
+                <h3 className="text-xs font-bold text-slate-200">
+                  Gateway Idempotency & Fault-Tolerance Verification (Chaos Sandbox)
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Verify duplicate network retry interceptor, idempotency keys, and baseline environment reset.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 text-slate-400">
+              <span className="text-[11px] font-mono bg-slate-950 border border-slate-800 px-2 py-0.5 rounded">
+                Key: {idempotencyKey.slice(0, 8)}...
+              </span>
+              {isSandboxOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </div>
+          </button>
+
+          {isSandboxOpen && (
+            <div className="p-4 pt-1 border-t border-slate-800/60 bg-slate-950/40 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-3 rounded-lg border border-slate-800 bg-slate-950">
+                  <div className="flex items-center justify-between text-xs text-slate-400 mb-1">
+                    <span>Active Idempotency Key (UUID v4)</span>
+                    <button
+                      onClick={() => setIdempotencyKey(generateUUID())}
+                      className="text-emerald-400 hover:text-emerald-300 text-[11px] flex items-center gap-1 font-mono"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Regenerate
+                    </button>
+                  </div>
+                  <div className="font-mono text-xs text-slate-200 break-all select-all">
+                    {idempotencyKey}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-lg border border-slate-800 bg-slate-950">
+                  <div className="text-xs text-slate-400 mb-1">Last Executed Key (Settled)</div>
+                  <div className="font-mono text-xs text-slate-300 break-all">
+                    {lastExecutedKey || 'No payout executed yet in this session.'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+                <button
+                  onClick={() => handleExecutePayout(true)}
+                  disabled={loading || !lastExecutedKey}
+                  className="w-full sm:w-auto bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/50 disabled:opacity-40 text-amber-300 font-medium text-xs py-2 px-3.5 rounded-lg flex items-center justify-center gap-1.5 transition"
+                  title={lastExecutedKey ? 'Simulate network drop retry using the last idempotency key' : 'Disburse at least one payout first'}
+                >
+                  <History className="w-3.5 h-3.5" />
+                  Test Idempotency Replay (Simulate Network Drop)
+                </button>
+                <button
+                  onClick={handleResetDemo}
+                  disabled={loading}
+                  className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs text-slate-300 font-medium transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reset Sandbox Environment
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Settled Payouts Table */}
+        <section className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
           <div className="p-4 border-b border-slate-800 flex items-center justify-between">
             <h2 className="text-sm font-bold text-white flex items-center gap-2">
               <History className="w-4 h-4 text-blue-400" />
-              Settled Payouts & Compensating Reversals
+              Settled Vendor Payouts & Compensating Reversals
             </h2>
-            <span className="text-xs text-slate-400 font-mono">{payouts.length} Payouts</span>
+            <span className="text-xs text-slate-400 font-mono">{payouts.length} Transactions</span>
           </div>
 
           <div className="overflow-x-auto">
@@ -443,19 +681,19 @@ export default function App() {
                 <tr>
                   <th className="py-2.5 px-4">ID</th>
                   <th className="py-2.5 px-4">Bill Ref</th>
-                  <th className="py-2.5 px-4">Gross</th>
+                  <th className="py-2.5 px-4">Gross Invoice</th>
                   <th className="py-2.5 px-4">Vendor Net</th>
-                  <th className="py-2.5 px-4">TDS Tax</th>
-                  <th className="py-2.5 px-4">Platform Fee</th>
+                  <th className="py-2.5 px-4">TDS Withheld</th>
+                  <th className="py-2.5 px-4">Platform Margin</th>
                   <th className="py-2.5 px-4">Status</th>
-                  <th className="py-2.5 px-4 text-right">Action</th>
+                  <th className="py-2.5 px-4 text-right">Audit Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
                 {payouts.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-8 text-center text-slate-500">
-                      No payouts executed yet. Run an atomic payout above.
+                      No vendor settlements recorded. Execute a settlement above.
                     </td>
                   </tr>
                 ) : (
@@ -464,7 +702,7 @@ export default function App() {
                       <td className="py-2.5 px-4 font-bold text-white">#{p.id}</td>
                       <td className="py-2.5 px-4 text-slate-200">{p.bill_reference}</td>
                       <td className="py-2.5 px-4 font-bold text-white">{formatPaiseToINR(p.gross_amount_paise)}</td>
-                      <td className="py-2.5 px-4 text-emerald-400">{formatPaiseToINR(p.vendor_net_paise)}</td>
+                      <td className="py-2.5 px-4 text-emerald-400 font-bold">{formatPaiseToINR(p.vendor_net_paise)}</td>
                       <td className="py-2.5 px-4 text-amber-400">
                         {formatPaiseToINR(p.tds_paise)} <span className="text-[10px] text-slate-500">({p.tds_rate_percent}%)</span>
                       </td>
@@ -483,12 +721,13 @@ export default function App() {
                           <button
                             onClick={() => handleReversePayout(p.id)}
                             disabled={loading}
-                            className="px-2.5 py-1 rounded bg-rose-950 hover:bg-rose-900 border border-rose-800 text-rose-300 text-[11px] transition"
+                            className="px-2.5 py-1 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 text-[11px] transition"
+                            title="Issues 4 opposing compensating entries without deleting historical rows"
                           >
-                            Reverse (Credit Note)
+                            Issue Credit Note
                           </button>
                         ) : (
-                          <span className="text-[10px] text-slate-500 italic">Reversed via Ledger</span>
+                          <span className="text-[10px] text-slate-500 italic">Reversed via Credit Note</span>
                         )}
                       </td>
                     </tr>
@@ -499,41 +738,51 @@ export default function App() {
           </div>
         </section>
 
-        {/* Double-Entry Ledger Audit Log */}
-        <section className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+        {/* Immutable Double-Entry Ledger Audit Trail */}
+        <section className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-sm">
+          <div className="p-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-white flex items-center gap-2">
                 <Landmark className="w-4 h-4 text-emerald-400" />
-                Immutable Double-Entry Ledger Log
+                Immutable Double-Entry Ledger Audit Trail
               </h2>
-              <p className="text-xs text-slate-400">
-                Append-only table. Negative amounts for DEBIT, positive for CREDIT.
+              <p className="text-xs text-slate-400 mt-0.5">
+                Append-only financial journal. Signed values: DEBIT (-paise), CREDIT (+paise). Guaranteed Σ = 0.
               </p>
             </div>
-            <span className="text-xs font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-800 px-2 py-1 rounded">
-              SUM = {audit.net_ledger_sum_paise} paise
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-800 px-2.5 py-1 rounded">
+                Net Balance: {audit.net_ledger_sum_paise} paise
+              </span>
+              <button
+                onClick={exportLedgerToCSV}
+                disabled={ledgerEntries.length === 0}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950 hover:bg-slate-800 text-xs text-slate-200 transition disabled:opacity-40"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-400" />
+                Export CSV
+              </button>
+            </div>
           </div>
 
-          <div className="overflow-x-auto max-h-80">
+          <div className="overflow-x-auto max-h-96">
             <table className="w-full text-left text-xs font-mono">
-              <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] border-b border-slate-800 sticky top-0">
+              <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] border-b border-slate-800 sticky top-0 z-10">
                 <tr>
-                  <th className="py-2 px-4">ID</th>
-                  <th className="py-2 px-4">Payout</th>
-                  <th className="py-2 px-4">Account</th>
-                  <th className="py-2 px-4">Type</th>
-                  <th className="py-2 px-4">Amount (Paise)</th>
-                  <th className="py-2 px-4">Amount (₹)</th>
-                  <th className="py-2 px-4">Description</th>
+                  <th className="py-2.5 px-4">Entry ID</th>
+                  <th className="py-2.5 px-4">Payout Ref</th>
+                  <th className="py-2.5 px-4">Account Name</th>
+                  <th className="py-2.5 px-4">Entry Type</th>
+                  <th className="py-2.5 px-4">Amount (Paise)</th>
+                  <th className="py-2.5 px-4">Amount (INR)</th>
+                  <th className="py-2.5 px-4">Audit Description</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
                 {ledgerEntries.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-slate-500">
-                      No ledger entries yet. Execute a payout to inspect double-entry rows.
+                      No ledger journal entries recorded yet.
                     </td>
                   </tr>
                 ) : (
@@ -542,8 +791,8 @@ export default function App() {
                     return (
                       <tr key={e.id} className="hover:bg-slate-800/30 transition">
                         <td className="py-2 px-4 text-slate-500 font-bold">#{e.id}</td>
-                        <td className="py-2 px-4 text-blue-400">#{e.payout_id}</td>
-                        <td className="py-2 px-4 text-white font-medium">{e.account_name || `Account #${e.account_id}`}</td>
+                        <td className="py-2 px-4 text-blue-400 font-medium">Payout #{e.payout_id}</td>
+                        <td className="py-2 px-4 text-white font-medium">{e.account_name || `Vault #${e.account_id}`}</td>
                         <td className="py-2 px-4">
                           <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold ${
                             isDebit 

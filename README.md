@@ -7,7 +7,7 @@
 [![Zero ORM](https://img.shields.io/badge/ORM-None%20(Raw%20pg)-red.svg)]()
 [![Vitest](https://img.shields.io/badge/Tested%20with-Vitest-yellow.svg)](https://vitest.dev/)
 
-> **Live Console**: [https://payguard-demo.vercel.app](https://payguard-demo.vercel.app)  
+> **Live FinOps Console**: [https://payguard-beryl.vercel.app/](https://payguard-beryl.vercel.app/)  
 > **API Health**: `GET /api/dashboard`
 
 PayGuard is a production-grade B2B vendor payout and double-entry settlement engine designed for maximum backend engineering depth, strict financial correctness, and 100% code readability.
@@ -51,6 +51,30 @@ PayGuard is a production-grade B2B vendor payout and double-entry settlement eng
                               ▼
         Audited Invariant: SUM(amount_paise) === 0
 ```
+
+---
+
+## ⚖️ Naive Implementation vs. PayGuard Production Architecture
+
+| Production Failure Mode | Naive Implementation | PayGuard Production Architecture |
+|---|---|---|
+| **Ledger Drift** | `FLOAT / DOUBLE` in DB (`0.1 + 0.2 !== 0.3`) | Integer minor units (`BIGINT` paise in PostgreSQL, `bigint` in TypeScript) |
+| **Penny Truncation** | Independent rounding of tax and platform fees | Penny-Remainder derivation allocating residual difference to the vendor |
+| **Double-Spending** | Unsynchronized `UPDATE balance` checks | Sorted Pessimistic Row Locking (`ORDER BY id ASC FOR UPDATE`) |
+| **Circular Deadlocks** | Random row locking order across concurrent payouts | Deterministic ascending ID lock acquisition |
+| **Network Retries** | Duplicate payout deductions and double disbursements | Unique database constraint on `idempotency_key` with HTTP 200 replay |
+| **Audit Tampering** | Mutating historical ledger rows (`UPDATE / DELETE`) | Append-only immutable double-entry journal with compensating credit notes |
+
+---
+
+## 🇮🇳 Statutory Indian TDS Withholding Framework
+
+In corporate Accounts Payable workflows across India, vendor payouts must withhold statutory **Tax Deducted at Source (TDS)** before disbursing net funds to vendor bank accounts:
+
+* **Section 194C (Contractors & Subcontractors — 2%)**: Applies to contracts for infrastructure, cloud compute hosting, catering, logistics, and advertisement.
+* **Section 194J (Professional & Technical Services — 10%)**: Applies to professional legal advisory, audit retainers, architectural consulting, and technical design retainers.
+
+PayGuard computes TDS withholding atomically and transfers tax amounts directly into the dedicated **Government TDS Tax Vault (ID 3)**, ensuring readiness for Form 26Q quarterly filings while routing platform margins to the Platform Fee Vault (ID 4).
 
 ---
 
