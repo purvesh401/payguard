@@ -38,3 +38,19 @@ INSERT INTO accounts (id, name, account_type, balance_paise) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 SELECT setval(pg_get_serial_sequence('accounts', 'id'), COALESCE(MAX(id), 1)) FROM accounts;
+
+CREATE TABLE IF NOT EXISTS users (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(120) UNIQUE NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  password_hash TEXT NOT NULL,
+  role VARCHAR(20) NOT NULL CHECK (role IN ('ADMIN', 'VIEWER')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS initiated_by INT REFERENCES users(id);
+ALTER TABLE payouts ADD COLUMN IF NOT EXISTS reversed_by INT REFERENCES users(id);
+
+CREATE INDEX IF NOT EXISTS idx_ledger_entries_payout_id ON ledger_entries(payout_id);
+CREATE INDEX IF NOT EXISTS idx_ledger_entries_account_id ON ledger_entries(account_id);
+CREATE INDEX IF NOT EXISTS idx_payouts_created_at ON payouts(created_at DESC);
