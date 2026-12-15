@@ -7,7 +7,8 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "vitest run"
+    "test": "vitest run src/splitMath.test.ts",
+    "test:integration": "vitest run src/payouts.integration.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -27,7 +28,9 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^20.14.9",
     "@types/pg": "^8.11.6",
+    "@types/supertest": "^7.2.1",
     "@types/swagger-ui-express": "^4.1.8",
+    "supertest": "^7.3.2",
     "tsx": "^4.16.2",
     "typescript": "^5.5.2",
     "vitest": "^1.6.0"
