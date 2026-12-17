@@ -8,8 +8,9 @@
 [![Vitest](https://img.shields.io/badge/Tested%20with-Vitest-yellow.svg)](https://vitest.dev/)
 
 > **Live FinOps Console**: [https://payguard-beryl.vercel.app/](https://payguard-beryl.vercel.app/)  
-> **API Health**: `GET /api/health`  
-> **Interactive OpenAPI Docs**: `GET /api/docs` (Swagger UI with Bearer JWT auth)
+> *Hosted on Render free tier—the first API request after idle periods may take ~30–50 seconds to wake up.*  
+> **API Health**: [https://payguard-f97d.onrender.com/api/health](https://payguard-f97d.onrender.com/api/health) (`GET /api/health`)  
+> **Interactive OpenAPI Docs**: [https://payguard-f97d.onrender.com/api/docs](https://payguard-f97d.onrender.com/api/docs) (Swagger UI with Bearer JWT auth)
 
 PayGuard is a production-grade B2B vendor payout and double-entry settlement engine designed for maximum backend engineering depth, strict financial correctness, and 100% code readability.
 
